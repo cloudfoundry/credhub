@@ -657,4 +657,102 @@ public class DefaultRegenerateHandlerTest {
 
     assertThat(actualCredentialView).isEqualTo(expectedCredentialView);
   }
+
+  @Test
+  public void handleBulkRegenerate_whenCaChainIsCyclic_andAclsEnabled_terminatesWithoutRegeneratingTheSigner() {
+    final String nameA = SIGNER_NAME;
+    final String nameB = "/cyclicCaB";
+    final CertificateGenerateRequest generateRequestB = setUpCyclicCaChain(nameA, nameB);
+
+    when(permissionCheckingService.hasPermission(USER, nameA, PermissionOperation.READ))
+      .thenReturn(true);
+    when(permissionCheckingService.hasPermission(USER, nameB, PermissionOperation.WRITE))
+      .thenReturn(true);
+    when(permissionCheckingService.hasPermission(USER, nameB, PermissionOperation.READ))
+      .thenReturn(true);
+
+    final BulkRegenerateResults bulkRegenerateResults = subjectWithAclsEnabled.handleBulkRegenerate(nameA);
+
+    assertThat(bulkRegenerateResults.getRegeneratedCredentials()).containsExactly(nameB);
+    verify(permissionCheckingService, never()).hasPermission(USER, nameA, PermissionOperation.WRITE);
+    verify(credentialService, times(1)).save(any(), any(), eq(generateRequestB));
+    verify(credentialService, times(1)).save(any(), any(), any());
+  }
+
+  @Test
+  public void handleBulkRegenerate_whenCaChainIsCyclic_andAclsDisabled_terminatesWithoutRegeneratingTheSigner() {
+    final String nameA = SIGNER_NAME;
+    final String nameB = "/cyclicCaB";
+    final CertificateGenerateRequest generateRequestB = setUpCyclicCaChain(nameA, nameB);
+
+    final BulkRegenerateResults bulkRegenerateResults = subjectWithAclsDisabled.handleBulkRegenerate(nameA);
+
+    assertThat(bulkRegenerateResults.getRegeneratedCredentials()).containsExactly(nameB);
+    verify(credentialService, times(1)).save(any(), any(), eq(generateRequestB));
+    verify(credentialService, times(1)).save(any(), any(), any());
+  }
+
+  private CertificateGenerateRequest setUpCyclicCaChain(final String nameA, final String nameB) {
+    stubRegeneratable(nameA, nameB, true);
+    final CertificateGenerateRequest requestB = stubRegeneratable(nameB, nameA, true);
+    when(credentialService.findAllCertificateCredentialsByCaName(nameA)).thenReturn(newArrayList(nameB));
+    when(credentialService.findAllCertificateCredentialsByCaName(nameB)).thenReturn(newArrayList(nameA));
+    return requestB;
+  }
+
+  @Test
+  public void handleBulkRegenerate_whenCertificateIsReachableThroughTwoCas_regeneratesItUnderEachCa() {
+    final String caOne = "/caOne";
+    final String caTwo = "/caTwo";
+    final String leaf = "/leafX";
+    final CertificateGenerateRequest requestOne = stubRegeneratable(caOne, SIGNER_NAME, true);
+    final CertificateGenerateRequest requestTwo = stubRegeneratable(caTwo, SIGNER_NAME, true);
+    final CertificateGenerateRequest requestLeaf = stubRegeneratable(leaf, caTwo, false);
+
+    when(credentialService.findAllCertificateCredentialsByCaName(SIGNER_NAME)).thenReturn(newArrayList(caOne, caTwo));
+    when(credentialService.findAllCertificateCredentialsByCaName(caOne)).thenReturn(newArrayList(leaf));
+    when(credentialService.findAllCertificateCredentialsByCaName(caTwo)).thenReturn(newArrayList(leaf));
+
+    final BulkRegenerateResults bulkRegenerateResults = subjectWithAclsDisabled.handleBulkRegenerate(SIGNER_NAME);
+
+    assertThat(bulkRegenerateResults.getRegeneratedCredentials()).containsExactlyInAnyOrder(caOne, caTwo, leaf);
+    verify(credentialService, times(1)).save(any(), any(), eq(requestOne));
+    verify(credentialService, times(1)).save(any(), any(), eq(requestTwo));
+    verify(credentialService, times(2)).save(any(), any(), eq(requestLeaf));
+  }
+
+  @Test
+  public void handleBulkRegenerate_whenCycleIsBelowTheSigner_regeneratesEachCaInTheCycleOnce() {
+    final String caA = "/cycleA";
+    final String caB = "/cycleB";
+    final CertificateGenerateRequest requestA = stubRegeneratable(caA, SIGNER_NAME, true);
+    final CertificateGenerateRequest requestB = stubRegeneratable(caB, caA, true);
+
+    when(credentialService.findAllCertificateCredentialsByCaName(SIGNER_NAME)).thenReturn(newArrayList(caA));
+    when(credentialService.findAllCertificateCredentialsByCaName(caA)).thenReturn(newArrayList(caB));
+    when(credentialService.findAllCertificateCredentialsByCaName(caB)).thenReturn(newArrayList(caA));
+
+    final BulkRegenerateResults bulkRegenerateResults = subjectWithAclsDisabled.handleBulkRegenerate(SIGNER_NAME);
+
+    assertThat(bulkRegenerateResults.getRegeneratedCredentials()).containsExactlyInAnyOrder(caA, caB);
+    verify(credentialService, times(1)).save(any(), any(), eq(requestA));
+    verify(credentialService, times(1)).save(any(), any(), eq(requestB));
+    verify(credentialService, times(2)).save(any(), any(), any());
+  }
+
+  private CertificateGenerateRequest stubRegeneratable(final String name, final String caName, final boolean isCa) {
+    final CertificateCredentialVersion version = new CertificateCredentialVersion(name);
+    version.setCertificate(TEST_CA);
+    version.setCaName(caName);
+    when(credentialService.findMostRecent(name)).thenReturn(version);
+
+    final CertificateGenerateRequest request = mock(CertificateGenerateRequest.class);
+    when(request.getName()).thenReturn(name);
+    final CertificateGenerationParameters parameters = mock(CertificateGenerationParameters.class);
+    when(parameters.isCa()).thenReturn(isCa);
+    when(request.getGenerationParameters()).thenReturn(parameters);
+    when(generationRequestGenerator.createGenerateRequest(version)).thenReturn(request);
+    when(credentialService.save(eq(version), any(), any())).thenReturn(version);
+    return request;
+  }
 }
