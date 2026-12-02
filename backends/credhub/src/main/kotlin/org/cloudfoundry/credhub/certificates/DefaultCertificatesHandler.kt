@@ -57,6 +57,11 @@ class DefaultCertificatesHandler(
             certificateService
                 .findByCredentialUuid(credentialUuid)
 
+        val caName = existingCredentialVersion.caName
+        if (caName != null) {
+            checkPermissionsByName(caName, READ)
+        }
+
         val generateRequest =
             generationRequestGenerator
                 .createGenerateRequest(existingCredentialVersion)
