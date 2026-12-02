@@ -835,6 +835,53 @@ public class DefaultCertificatesHandlerTest {
   }
 
   @Test
+  public void handleRegenerate_whenUserLacksReadPermissionOnCa_throwsException() {
+    final CertificateCredentialVersion certificate = mock(CertificateCredentialVersion.class);
+    when(certificate.getName()).thenReturn(CREDENTIAL_NAME);
+    when(certificate.getCaName()).thenReturn("/test/ca");
+    when(certificateService.findByCredentialUuid(UUID_STRING)).thenReturn(certificate);
+    when(permissionCheckingService.hasPermission(USER, CREDENTIAL_NAME, PermissionOperation.WRITE))
+      .thenReturn(true);
+    when(permissionCheckingService.hasPermission(USER, "/test/ca", PermissionOperation.READ))
+      .thenReturn(false);
+
+    try {
+      subjectWithAcls.handleRegenerate(UUID_STRING, new CertificateRegenerateRequest());
+      fail("should throw exception");
+    } catch (final EntryNotFoundException e) {
+      assertThat(e.getMessage(), IsEqual.equalTo(ErrorMessages.Credential.INVALID_ACCESS));
+    }
+    verify(generationRequestGenerator, times(0)).createGenerateRequest(any());
+    verify(universalCredentialGenerator, times(0)).generate(any());
+    verify(certificateService, times(0)).save(any(), any(), any());
+  }
+
+  @Test
+  public void handleRegenerate_whenUserHasReadPermissionOnCa_regeneratesCertificate() {
+    final BaseCredentialGenerateRequest generateRequest = mock(BaseCredentialGenerateRequest.class);
+    final CertificateCredentialVersion certificate = mock(CertificateCredentialVersion.class);
+    final CertificateCredentialValue newValue = mock(CertificateCredentialValue.class);
+
+    when(certificate.getName()).thenReturn(CREDENTIAL_NAME);
+    when(certificate.getCaName()).thenReturn("/test/ca");
+    when(certificateService.findByCredentialUuid(UUID_STRING)).thenReturn(certificate);
+    when(permissionCheckingService.hasPermission(USER, CREDENTIAL_NAME, PermissionOperation.WRITE))
+      .thenReturn(true);
+    when(permissionCheckingService.hasPermission(USER, "/test/ca", PermissionOperation.READ))
+      .thenReturn(true);
+    when(generationRequestGenerator.createGenerateRequest(certificate))
+      .thenReturn(generateRequest);
+    when(universalCredentialGenerator.generate(generateRequest)).thenReturn(newValue);
+    when(certificateService.save(eq(certificate), any(), any()))
+      .thenReturn(mock(CertificateCredentialVersion.class));
+
+    subjectWithAcls.handleRegenerate(UUID_STRING, new CertificateRegenerateRequest());
+
+    verify(permissionCheckingService).hasPermission(USER, "/test/ca", PermissionOperation.READ);
+    verify(certificateService).save(eq(certificate), any(), any());
+  }
+
+  @Test
   public void handleRegenerate_whenAclsDisabled_doesNotCheckPermissions_andPassesOnTransitionalFlagWhenRegeneratingCertificate() {
     final BaseCredentialGenerateRequest generateRequest = mock(BaseCredentialGenerateRequest.class);
     final CertificateCredentialVersion certificate = mock(CertificateCredentialVersion.class);
