@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
 import org.bouncycastle.jcajce.provider.BouncyCastleFipsProvider;
 import org.cloudfoundry.credhub.ErrorMessages;
 import org.cloudfoundry.credhub.PermissionOperation;
@@ -41,6 +44,7 @@ import org.hamcrest.core.IsEqual;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -62,6 +66,7 @@ import static org.mockito.hamcrest.MockitoHamcrest.argThat;
 import static org.mockito.internal.verification.VerificationModeFactory.times;
 
 
+@ExtendWith(OutputCaptureExtension.class)
 public class DefaultRegenerateHandlerTest {
 
   private static final String SIGNER_NAME = "/signer_name";
@@ -680,7 +685,8 @@ public class DefaultRegenerateHandlerTest {
   }
 
   @Test
-  public void handleBulkRegenerate_whenCaChainIsCyclic_andAclsDisabled_terminatesWithoutRegeneratingTheSigner() {
+  public void handleBulkRegenerate_whenCaChainIsCyclic_andAclsDisabled_terminatesWithoutRegeneratingTheSigner(
+    final CapturedOutput output) {
     final String nameA = SIGNER_NAME;
     final String nameB = "/cyclicCaB";
     final CertificateGenerateRequest generateRequestB = setUpCyclicCaChain(nameA, nameB);
@@ -690,6 +696,10 @@ public class DefaultRegenerateHandlerTest {
     assertThat(bulkRegenerateResults.getRegeneratedCredentials()).containsExactly(nameB);
     verify(credentialService, times(1)).save(any(), any(), eq(generateRequestB));
     verify(credentialService, times(1)).save(any(), any(), any());
+    assertThat(output.getAll()).contains(
+      "INFO",
+      "Bulk regenerate of '" + nameA + "': not regenerating '" + nameA + "', listed as signed by '" + nameB
+        + "', because it is the requested signer.");
   }
 
   private CertificateGenerateRequest setUpCyclicCaChain(final String nameA, final String nameB) {
@@ -701,7 +711,8 @@ public class DefaultRegenerateHandlerTest {
   }
 
   @Test
-  public void handleBulkRegenerate_whenCertificateIsReachableThroughTwoCas_regeneratesItUnderEachCa() {
+  public void handleBulkRegenerate_whenCertificateIsReachableThroughTwoCas_regeneratesItUnderEachCa(
+    final CapturedOutput output) {
     final String caOne = "/caOne";
     final String caTwo = "/caTwo";
     final String leaf = "/leafX";
@@ -719,10 +730,12 @@ public class DefaultRegenerateHandlerTest {
     verify(credentialService, times(1)).save(any(), any(), eq(requestOne));
     verify(credentialService, times(1)).save(any(), any(), eq(requestTwo));
     verify(credentialService, times(2)).save(any(), any(), eq(requestLeaf));
+    assertThat(output.getAll()).doesNotContain("not regenerating");
   }
 
   @Test
-  public void handleBulkRegenerate_whenCycleIsBelowTheSigner_regeneratesEachCaInTheCycleOnce() {
+  public void handleBulkRegenerate_whenCycleIsBelowTheSigner_regeneratesEachCaInTheCycleOnce(
+    final CapturedOutput output) {
     final String caA = "/cycleA";
     final String caB = "/cycleB";
     final CertificateGenerateRequest requestA = stubRegeneratable(caA, SIGNER_NAME, true);
@@ -738,6 +751,9 @@ public class DefaultRegenerateHandlerTest {
     verify(credentialService, times(1)).save(any(), any(), eq(requestA));
     verify(credentialService, times(1)).save(any(), any(), eq(requestB));
     verify(credentialService, times(2)).save(any(), any(), any());
+    assertThat(output.getAll()).contains(
+      "Bulk regenerate of '" + SIGNER_NAME + "': not regenerating '" + caA + "' again, listed as signed by '" + caB
+        + "', because it was already regenerated in this request.");
   }
 
   private CertificateGenerateRequest stubRegeneratable(final String name, final String caName, final boolean isCa) {
