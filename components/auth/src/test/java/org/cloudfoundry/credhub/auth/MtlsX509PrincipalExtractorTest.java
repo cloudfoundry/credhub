@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 public class MtlsX509PrincipalExtractorTest {
 
     private static final String VALID_OU = "app:12345678-1234-4123-a123-123456789012";
+    private static final String OTHER_VALID_OU = "app:87654321-4321-4321-b321-210987654321";
 
     private MtlsX509PrincipalExtractor extractor;
     private X509Certificate cert;
@@ -38,6 +39,41 @@ public class MtlsX509PrincipalExtractorTest {
         Object principal = extractor.extractPrincipal(cert);
 
         assertEquals(VALID_OU, principal);
+    }
+
+    @Test
+    public void extractPrincipal_withNonAppOusInSeparateRdns_skipsThemAndReturnsAppOu() {
+        givenSubjectDn("CN=test, OU=organization:33333333-3333-4333-a333-333333333333, "
+                + "OU=space:22222222-2222-4222-a222-222222222222, OU=" + VALID_OU);
+        assertEquals(VALID_OU, extractor.extractPrincipal(cert));
+
+        givenSubjectDn("CN=test, OU=" + VALID_OU + ", OU=space:22222222-2222-4222-a222-222222222222, "
+                + "OU=organization:33333333-3333-4333-a333-333333333333");
+        assertEquals(VALID_OU, extractor.extractPrincipal(cert));
+    }
+
+    @Test
+    public void extractPrincipal_withNonAppOusInMultiValuedRdn_skipsThemAndReturnsAppOu() {
+        givenSubjectDn("CN=test, OU=organization:33333333-3333-4333-a333-333333333333"
+                + "+OU=space:22222222-2222-4222-a222-222222222222+OU=" + VALID_OU);
+
+        assertEquals(VALID_OU, extractor.extractPrincipal(cert));
+    }
+
+    @Test
+    public void extractPrincipal_withTwoAppOusInSeparateRdns_returnsLeftmostOfSubjectDn() {
+        givenSubjectDn("OU=" + VALID_OU + ", OU=" + OTHER_VALID_OU + ", CN=test");
+        assertEquals(VALID_OU, extractor.extractPrincipal(cert));
+
+        givenSubjectDn("OU=" + OTHER_VALID_OU + ", OU=" + VALID_OU + ", CN=test");
+        assertEquals(OTHER_VALID_OU, extractor.extractPrincipal(cert));
+    }
+
+    @Test
+    public void extractPrincipal_withUppercaseHexInOu_throwsBadCredentials() {
+        givenSubjectDn("CN=test, OU=app:12345678-1234-4123-A123-123456789012");
+
+        assertThrows(BadCredentialsException.class, () -> extractor.extractPrincipal(cert));
     }
 
     @Test
