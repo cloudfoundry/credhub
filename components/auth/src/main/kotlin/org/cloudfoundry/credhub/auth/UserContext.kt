@@ -1,7 +1,5 @@
 package org.cloudfoundry.credhub.auth
 
-import org.bouncycastle.asn1.x500.X500Name
-import org.bouncycastle.asn1.x500.style.BCStyle
 import java.time.Instant
 
 class UserContext {
@@ -46,7 +44,7 @@ class UserContext {
             }
 
             return if (AUTH_METHOD_MUTUAL_TLS == this.authMethod) {
-                MTLS_ACTOR_PREFIX + "-" + parseAppIdentifier(this.clientId)
+                MTLS_ACTOR_PREFIX + "-" + this.clientId
             } else {
                 throw UnsupportedAuthMethodException(this.authMethod.toString())
             }
@@ -87,12 +85,6 @@ class UserContext {
         this.validUntil = validUntil
         this.clientId = clientId
         this.authMethod = authMethod
-    }
-
-    private fun parseAppIdentifier(subjectDn: String?): String {
-        val dnName = X500Name(subjectDn)
-        val rdNs = dnName.getRDNs(BCStyle.OU)
-        return rdNs[0].first.value.toString()
     }
 
     override fun toString(): String =

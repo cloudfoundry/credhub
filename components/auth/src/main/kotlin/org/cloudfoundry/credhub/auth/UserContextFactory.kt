@@ -57,7 +57,8 @@ class UserContextFactory {
         return UserContext(
             certificate.notBefore.toInstant().epochSecond,
             certificate.notAfter.toInstant().epochSecond,
-            certificate.subjectX500Principal.name,
+            // The OU validated by MtlsX509PrincipalExtractor; the ACL actor is built from it.
+            authentication.name,
             UserContext.AUTH_METHOD_MUTUAL_TLS,
         )
     }

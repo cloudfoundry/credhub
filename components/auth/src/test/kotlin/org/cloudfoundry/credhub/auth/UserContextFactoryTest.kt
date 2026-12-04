@@ -23,7 +23,6 @@ import org.springframework.test.context.junit.jupiter.SpringExtension
 import java.security.cert.X509Certificate
 import java.time.Instant
 import java.util.Date
-import javax.security.auth.x500.X500Principal
 
 @ExtendWith(SpringExtension::class)
 @ActiveProfiles(profiles = ["unit-test"], resolver = DatabaseProfileResolver::class)
@@ -78,7 +77,7 @@ class UserContextFactoryTest {
         assertThat<String>(context.scope, equalTo<String>(null))
         assertThat(context.validFrom, equalTo(1413495264L))
         assertThat(context.validUntil, equalTo(1413538464L))
-        assertThat<String>(context.clientId, equalTo("CN=test_cn,OU=app:e054393e-c9c3-478b-9047-e6d05c307bf2"))
+        assertThat<String>(context.clientId, equalTo("app:e054393e-c9c3-478b-9047-e6d05c307bf2"))
         assertThat<String>(context.authMethod, equalTo(AUTH_METHOD_MUTUAL_TLS))
     }
 
@@ -176,11 +175,9 @@ class UserContextFactoryTest {
 
     private fun setupMtlsMock(): PreAuthenticatedAuthenticationToken {
         val certificate = mock(X509Certificate::class.java)
-        val principal = mock(X500Principal::class.java)
         val token = mock(PreAuthenticatedAuthenticationToken::class.java)
 
-        `when`(certificate.subjectX500Principal).thenReturn(principal)
-        `when`(principal.name).thenReturn("CN=test_cn,OU=app:e054393e-c9c3-478b-9047-e6d05c307bf2")
+        `when`(token.name).thenReturn("app:e054393e-c9c3-478b-9047-e6d05c307bf2")
 
         `when`(certificate.notAfter).thenReturn(Date.from(Instant.ofEpochSecond(1413538464L)))
         `when`(certificate.notBefore).thenReturn(Date.from(Instant.ofEpochSecond(1413495264L)))
