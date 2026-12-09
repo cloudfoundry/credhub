@@ -8,6 +8,7 @@ import org.cloudfoundry.credhub.PermissionOperation.WRITE
 import org.cloudfoundry.credhub.PermissionOperation.WRITE_ACL
 import org.cloudfoundry.credhub.auth.UserContext
 import org.cloudfoundry.credhub.auth.UserContextHolder
+import org.cloudfoundry.credhub.data.PermissionData
 import org.cloudfoundry.credhub.data.PermissionDataService
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -100,6 +101,27 @@ class DefaultPermissionCheckingServiceTest {
 
         assertFalse(
             subject!!.userAllowedToOperateOnActor("test-actor"),
+        )
+    }
+
+    @Test
+    fun validDeleteOperation_withEnforcement_whenTheUserDeletesOwnACLWithDifferentCase_returnsFalse() {
+        initializeEnforcement(true)
+
+        assertFalse(
+            subject!!.userAllowedToOperateOnActor("TEST-ACTOR"),
+        )
+    }
+
+    @Test
+    fun userAllowedToOperateOnActor_withGuid_whenStoredActorIsCaseVariantOfUser_returnsFalse() {
+        initializeEnforcement(true)
+        val guid = UUID.randomUUID()
+        `when`(permissionDataService!!.getPermission(guid))
+            .thenReturn(PermissionData(CREDENTIAL_NAME, "TEST-ACTOR"))
+
+        assertFalse(
+            subject!!.userAllowedToOperateOnActor(guid),
         )
     }
 

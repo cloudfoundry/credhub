@@ -61,7 +61,7 @@ class DefaultPermissionCheckingService
                 val userContext = userContextHolder.userContext
                 return actor != null &&
                     userContext?.actor != null &&
-                    !StringUtils.equals(userContext.actor, actor)
+                    !userContext.actor.equals(actor, ignoreCase = true)
             } else {
                 return true
             }
@@ -73,7 +73,7 @@ class DefaultPermissionCheckingService
                 val actor = permissionDataService.getPermission(guid)!!.actor
                 return actor != null &&
                     userContext?.actor != null &&
-                    !StringUtils.equals(userContext.actor, actor)
+                    !userContext.actor.equals(actor, ignoreCase = true)
             } else {
                 return true
             }
