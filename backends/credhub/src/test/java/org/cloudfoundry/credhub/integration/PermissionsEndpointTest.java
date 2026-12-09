@@ -1,5 +1,7 @@
 package org.cloudfoundry.credhub.integration;
 
+import java.util.Locale;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
@@ -263,13 +265,25 @@ public class PermissionsEndpointTest {
     }
 
     @Test
-    public void POST_whenTheUserUpdatesHisOwnPermissions_returnsBadRequest() throws Exception {
+    public void POST_whenTheUserUpdatesTheirOwnPermissions_returnsBadRequest() throws Exception {
         final String expectedError = "Modification of access control for the authenticated user is not allowed. Please contact an administrator.";
         RequestHelper.expectErrorWhenAddingPermissions(
                 mockMvc,
                 400, expectedError,
                 credentialName,
                 ALL_PERMISSIONS_TOKEN, ALL_PERMISSIONS_ACTOR_ID,
+                "read", "write"
+        );
+    }
+
+    @Test
+    public void POST_whenTheUserUpdatesTheirOwnPermissionsWithDifferentCase_returnsBadRequest() throws Exception {
+        final String expectedError = "Modification of access control for the authenticated user is not allowed. Please contact an administrator.";
+        RequestHelper.expectErrorWhenAddingPermissions(
+                mockMvc,
+                400, expectedError,
+                credentialName,
+                ALL_PERMISSIONS_TOKEN, ALL_PERMISSIONS_ACTOR_ID.toUpperCase(Locale.ROOT),
                 "read", "write"
         );
     }
