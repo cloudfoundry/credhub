@@ -236,15 +236,17 @@ class DefaultCredentialsHandler(
 
         for (credentialResult in unfilteredResult) {
             val credentialName = credentialResult.name
-            if (paths.contains(credentialName)) {
+            val lowercasedCredentialName = credentialName.lowercase()
+            if (paths.contains(lowercasedCredentialName)) {
                 filteredResult.add(credentialResult)
+                continue
             }
 
             val result = ArrayList<String>()
 
             for (i in 1 until credentialName.length) {
                 if (credentialName[i] == '/') {
-                    result.add(credentialName.substring(0, i) + "/*")
+                    result.add(credentialName.substring(0, i).lowercase() + "/*")
                 }
             }
 

@@ -60,6 +60,7 @@ import static org.cloudfoundry.credhub.utils.TestConstants.TEST_CA;
 import static org.cloudfoundry.credhub.utils.TestConstants.TEST_TRUSTED_CA;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -288,7 +289,7 @@ public class DefaultCertificatesHandlerTest {
       null,
       emptyList());
 
-    final HashSet<String> allowedPaths = new HashSet<>(asList("/certWithCaAndChildren", "/selfSignedCert", "/notValid", "/childCert1", "/childCert2"));
+    final HashSet<String> allowedPaths = new HashSet<>(asList("/certwithcaandchildren", "/selfsignedcert", "/notvalid", "/childcert1", "/childcert2"));
 
     when(permissionCheckingService.findAllPathsByActor(USER))
       .thenReturn(allowedPaths);
@@ -329,6 +330,56 @@ public class DefaultCertificatesHandlerTest {
     CertificateCredentialsView certificateCredentialsView = subjectWithAcls.handleGetAllRequest();
     assertEquals(0, certificateCredentialsView.getCertificates().size());
 
+  }
+
+  @Test
+  public void getAllIncludesCertificateMatchedByDifferentCaseGrant() {
+    final String certificateName = "/TeamA/cert";
+    final UUID uuid = UUID.randomUUID();
+    final Credential certificate = mock(Credential.class);
+    when(certificate.getUuid()).thenReturn(uuid);
+    when(certificate.getName()).thenReturn(certificateName);
+    when(certificateService.getAll()).thenReturn(singletonList(certificate));
+    when(certificateService.findAllValidMetadata(singletonList(certificateName)))
+      .thenReturn(singletonList(new CertificateMetadata(uuid, certificateName, null, emptyList())));
+    when(permissionCheckingService.findAllPathsByActor(USER))
+      .thenReturn(new HashSet<>(singletonList("/teama/*")));
+
+    CertificateCredentialsView result = subjectWithAcls.handleGetAllRequest();
+
+    assertThat(result.getCertificates(), hasSize(1));
+    assertThat(result.getCertificates().get(0).getName(), equalTo(certificateName));
+  }
+
+  @Test
+  public void getAllListsCertificateOnceWhenDirectAndWildcardGrantsBothMatch() {
+    final String certificateName = "/TeamA/cert";
+    final UUID uuid = UUID.randomUUID();
+    final Credential certificate = mock(Credential.class);
+    when(certificate.getUuid()).thenReturn(uuid);
+    when(certificate.getName()).thenReturn(certificateName);
+    when(certificateService.getAll()).thenReturn(singletonList(certificate));
+    when(certificateService.findAllValidMetadata(singletonList(certificateName)))
+      .thenReturn(singletonList(new CertificateMetadata(uuid, certificateName, null, emptyList())));
+    when(permissionCheckingService.findAllPathsByActor(USER))
+      .thenReturn(new HashSet<>(asList("/teama/cert", "/teama/*")));
+
+    CertificateCredentialsView result = subjectWithAcls.handleGetAllRequest();
+
+    assertThat(result.getCertificates(), hasSize(1));
+  }
+
+  @Test
+  public void signedByNamesIncludeCertificateMatchedByDifferentCaseGrant() {
+    final String caName = "/platform/root-ca";
+    final String leafName = "/TeamA/leaf";
+    stubGetByNameForCa(caName, singletonList(leafName));
+    when(permissionCheckingService.findAllPathsByActor(USER))
+      .thenReturn(new HashSet<>(asList(caName, "/teama/*")));
+
+    CertificateCredentialsView result = subjectWithAcls.handleGetByNameRequest(caName);
+
+    assertThat(result.getCertificates().get(0).getSigns(), equalTo(singletonList(leafName)));
   }
 
   @Test
@@ -558,7 +609,7 @@ public class DefaultCertificatesHandlerTest {
       .thenReturn(childCertNames);
 
     when(permissionCheckingService.findAllPathsByActor(USER))
-      .thenReturn(new HashSet<>(asList(certificateName, "certName1", "certName2")));
+      .thenReturn(new HashSet<>(asList(certificateName.toLowerCase(), "certname1", "certname2")));
 
     final CertificateCredentialsView certificateCredentialsView = subjectWithAcls.handleGetByNameRequest(certificateName);
 
