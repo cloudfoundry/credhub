@@ -290,15 +290,17 @@ class DefaultCertificatesHandler(
 
         for (credential in unfilteredCredentials) {
             val credentialName = credential.name
-            if (paths.contains(credentialName)) {
+            val lowercasedCredentialName = credentialName!!.lowercase()
+            if (paths.contains(lowercasedCredentialName)) {
                 filteredCredentials.add(credential)
+                continue
             }
 
             val result = ArrayList<String>()
 
             for (i in 1 until credentialName!!.length) {
                 if (credentialName[i] == '/') {
-                    result.add(credentialName.substring(0, i) + "/*")
+                    result.add(credentialName.substring(0, i).lowercase() + "/*")
                 }
             }
 
@@ -323,8 +325,11 @@ class DefaultCertificatesHandler(
         if (paths.isEmpty()) return ArrayList()
 
         return unfilteredNames.filter { name ->
-            paths.contains(name) ||
-                (1 until name.length).any { i -> name[i] == '/' && paths.contains(name.substring(0, i) + "/*") }
+            val lowercasedName = name.lowercase()
+            paths.contains(lowercasedName) ||
+                (1 until name.length).any { i ->
+                    name[i] == '/' && paths.contains(name.substring(0, i).lowercase() + "/*")
+                }
         }
     }
 }

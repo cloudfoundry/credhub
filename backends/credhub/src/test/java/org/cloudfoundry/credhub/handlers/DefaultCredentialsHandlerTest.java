@@ -981,6 +981,37 @@ public class DefaultCredentialsHandlerTest {
   }
 
   @Test
+  public void findByPathIncludesCredentialMatchedByDifferentCaseGrant() {
+    final String credentialName = "/TeamA/x";
+    when(permissionCheckingService.findAllPathsByActor(USER))
+      .thenReturn(new HashSet<>(Collections.singletonList("/teama/*")));
+
+    FindCredentialResult credential = new FindCredentialResult(Instant.now(), credentialName);
+    when(credentialService.findStartingWithPath("/", ""))
+      .thenReturn(Collections.singletonList(credential));
+
+    List<FindCredentialResult> results = subjectWithAcls.findStartingWithPath("/", "");
+
+    assertThat(results, hasSize(1));
+    assertTrue(results.contains(credential));
+  }
+
+  @Test
+  public void findByPathListsCredentialOnceWhenDirectAndWildcardGrantsBothMatch() {
+    final String credentialName = "/TeamA/secret";
+    when(permissionCheckingService.findAllPathsByActor(USER))
+      .thenReturn(new HashSet<>(Arrays.asList("/teama/secret", "/teama/*")));
+
+    FindCredentialResult credential = new FindCredentialResult(Instant.now(), credentialName);
+    when(credentialService.findStartingWithPath("/", ""))
+      .thenReturn(Collections.singletonList(credential));
+
+    List<FindCredentialResult> results = subjectWithAcls.findStartingWithPath("/", "");
+
+    assertThat(results, hasSize(1));
+  }
+
+  @Test
   public void findStartingWithPath_withAclsDisabled_returnsUnfilteredCredentials() {
     FindCredentialResult credential = new FindCredentialResult(Instant.now(), CREDENTIAL_NAME);
     when(credentialService.findStartingWithPath("/", ""))
