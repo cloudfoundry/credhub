@@ -16,6 +16,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.cloudfoundry.credhub.CredhubTestApp;
 import org.cloudfoundry.credhub.PermissionOperation;
 import org.cloudfoundry.credhub.helpers.RequestHelper;
+import org.cloudfoundry.credhub.repositories.PermissionRepository;
 import org.cloudfoundry.credhub.requests.PermissionEntry;
 import org.cloudfoundry.credhub.utils.DatabaseProfileResolver;
 import org.cloudfoundry.credhub.views.PermissionsView;
@@ -60,6 +61,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public class PermissionsEndpointTest {
     @Autowired
     private WebApplicationContext webApplicationContext;
+    @Autowired
+    private PermissionRepository permissionRepository;
 
     private MockMvc mockMvc;
     private final String credentialNameWithoutLeadingSlash = this.getClass().getSimpleName();
@@ -232,6 +235,39 @@ public class PermissionsEndpointTest {
                 samePropertyValuesAs(
                         new PermissionEntry(USER_B_ACTOR_ID, credentialName, asList(PermissionOperation.DELETE)))
         ));
+    }
+
+    @Test
+    public void v2GetByPathAndActorMatchesPathIgnoringCase() throws Exception {
+        RequestHelper.grantPermissions(mockMvc, "/teama/*", ALL_PERMISSIONS_TOKEN, USER_A_ACTOR_ID, "read");
+
+        mockMvc.perform(get("/api/v2/permissions")
+                        .param("path", "/TeamA/*")
+                        .param("actor", USER_A_ACTOR_ID)
+                        .header("Authorization", "Bearer " + ALL_PERMISSIONS_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.path", equalTo("/teama/*")));
+    }
+
+    @Test
+    public void deletePermissionMatchesPathIgnoringCase() throws Exception {
+        RequestHelper.grantPermissions(mockMvc, "/teama/*", ALL_PERMISSIONS_TOKEN, USER_A_ACTOR_ID, "read");
+
+        RequestHelper.revokePermissions(mockMvc, "/TeamA/*", ALL_PERMISSIONS_TOKEN, USER_A_ACTOR_ID);
+
+        assertThat(permissionRepository.findByPathsAndActorIgnoringCase(asList("/teama/*"), USER_A_ACTOR_ID), empty());
+    }
+
+    @Test
+    public void v2PostRejectsCaseVariantDuplicate() throws Exception {
+        RequestHelper.grantPermissions(mockMvc, "/teama/*", ALL_PERMISSIONS_TOKEN, USER_A_ACTOR_ID, "read");
+
+        mockMvc.perform(post("/api/v2/permissions")
+                        .header("Authorization", "Bearer " + ALL_PERMISSIONS_TOKEN)
+                        .accept(APPLICATION_JSON)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"actor\":\"" + USER_A_ACTOR_ID + "\",\"path\":\"/TeamA/*\",\"operations\":[\"write\"]}"))
+                .andExpect(status().isConflict());
     }
 
     @Test

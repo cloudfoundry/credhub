@@ -36,7 +36,7 @@ public class StubRepositoryConfiguration {
 
     permissionData.setUuid(UUID.nameUUIDFromBytes("some-permission-uuid".getBytes(UTF_8)));
 
-    Mockito.when(mockPermissionRepository.findByPathAndActor(any(), any())).thenReturn(permissionData);
+    Mockito.when(mockPermissionRepository.findByPathsAndActorIgnoringCase(any(), any())).thenReturn(newArrayList(permissionData));
 
     return mockPermissionRepository;
   }

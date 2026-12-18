@@ -17,6 +17,7 @@ import org.cloudfoundry.credhub.requests.PermissionsV2Request
 import org.cloudfoundry.credhub.services.CredentialDataService
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 @Component
@@ -55,7 +56,8 @@ class PermissionDataService
             val result = ArrayList<PermissionData>()
             for (permission in permissions!!) {
                 val path = permission.path
-                val existingPermissions = permissionRepository.findAllByPath(path)
+                val existingPermissions =
+                    permissionRepository.findByPathsAndActorIgnoringCase(listOf(path!!), permission.actor!!)
                 result.add(
                     upsertPermissions(
                         path,
@@ -74,48 +76,42 @@ class PermissionDataService
             actor: String,
         ): List<PermissionOperation> {
             val operations = Lists.newArrayList<PermissionOperation>()
-            val permissionData = permissionRepository.findByPathAndActor(name, actor)
+            val permissionData = permissionRepository.findByPathsAndActorIgnoringCase(listOf(name), actor)
 
-            if (permissionData != null) {
-                if (permissionData.hasReadPermission()) {
-                    operations.add(PermissionOperation.READ)
-                }
-                if (permissionData.hasWritePermission()) {
-                    operations.add(PermissionOperation.WRITE)
-                }
-                if (permissionData.hasDeletePermission()) {
-                    operations.add(PermissionOperation.DELETE)
-                }
-                if (permissionData.hasReadAclPermission()) {
-                    operations.add(PermissionOperation.READ_ACL)
-                }
-                if (permissionData.hasWriteAclPermission()) {
-                    operations.add(PermissionOperation.WRITE_ACL)
-                }
-            }
+            if (permissionData.any { it.hasReadPermission() }) operations.add(PermissionOperation.READ)
+            if (permissionData.any { it.hasWritePermission() }) operations.add(PermissionOperation.WRITE)
+            if (permissionData.any { it.hasDeletePermission() }) operations.add(PermissionOperation.DELETE)
+            if (permissionData.any { it.hasReadAclPermission() }) operations.add(PermissionOperation.READ_ACL)
+            if (permissionData.any { it.hasWriteAclPermission() }) operations.add(PermissionOperation.WRITE_ACL)
 
             return operations
         }
 
+        @Transactional
         fun deletePermissions(
             name: String,
             actor: String,
         ): Boolean {
-            auditRecord.setResource(permissionRepository.findByPathAndActor(name, actor))
-            return permissionRepository.deleteByPathAndActor(name, actor) > 0
+            val rows = permissionRepository.findByPathsAndActorIgnoringCase(listOf(name), actor)
+            auditRecord.addAllResources(Lists.newArrayList<AuditablePermissionData>(rows))
+            permissionRepository.deleteAll(rows)
+            return rows.isNotEmpty()
         }
 
+        // The database lowercases the paths, so that listings and hasPermission apply the same case-mapping rules.
         fun findAllPathsByActor(actor: String): Set<String> {
             val result = HashSet<String>()
 
-            permissionRepository.findAllPathsForActorWithReadPermission(actor).forEach { i -> result.add(i) }
+            permissionRepository.findAllLowercasePathsForActorWithReadPermission(actor).forEach { i ->
+                result.add(i)
+            }
 
             return result
         }
 
         fun hasNoDefinedAccessControl(name: String): Boolean {
             credentialDataService.find(name) ?: return false
-            return permissionRepository.findAllByPath(name).isEmpty()
+            return permissionRepository.findAllByPathIgnoringCase(name).isEmpty()
         }
 
         fun hasPermission(
@@ -123,12 +119,8 @@ class PermissionDataService
             path: String,
             requiredPermission: PermissionOperation,
         ): Boolean {
-            for (permissionData in permissionRepository.findByPathsAndActor(findAllPaths(path), user)) {
-                if (permissionData.hasPermission(requiredPermission)) {
-                    return true
-                }
-            }
-            return false
+            val rows = permissionRepository.findByPathsAndActorIgnoringCase(findAllPaths(path), user)
+            return rows.any { it.hasPermission(requiredPermission) }
         }
 
         private fun upsertPermissions(
@@ -137,7 +129,7 @@ class PermissionDataService
             actor: String?,
             operations: List<PermissionOperation>?,
         ): PermissionData {
-            var entry: PermissionData? = findAccessEntryForActor(accessEntries, actor)
+            var entry: PermissionData? = pickOne(accessEntries, path!!)
 
             if (entry == null) {
                 entry = PermissionData(path, actor)
@@ -177,7 +169,7 @@ class PermissionDataService
         }
 
         private fun createViewsFromPermissionsFor(credential: Credential): MutableList<PermissionEntry> {
-            val data = permissionRepository.findAllByPath(credential.name)
+            val data = permissionRepository.findAllByPathIgnoringCase(credential.name!!)
             auditRecord.addAllResources(Lists.newArrayList<AuditablePermissionData>(data))
 
             return data
@@ -187,22 +179,15 @@ class PermissionDataService
                 .toMutableList()
         }
 
-        private fun findAccessEntryForActor(
-            accessEntries: List<PermissionData>,
-            actor: String?,
-        ): PermissionData? {
-            val temp =
-                accessEntries
-                    .stream()
-                    .filter { permissionData -> permissionData.actor == actor }
-                    .findFirst()
-            return temp.orElse(null)
-        }
+        private fun pickOne(
+            rows: List<PermissionData>,
+            requestedPath: String,
+        ): PermissionData? = rows.firstOrNull { it.path == requestedPath } ?: rows.minByOrNull { it.uuid.toString() }
 
         fun permissionExists(
             user: String,
             path: String,
-        ): Boolean = permissionRepository.findByPathAndActor(path, user) != null
+        ): Boolean = permissionRepository.findByPathsAndActorIgnoringCase(listOf(path), user).isNotEmpty()
 
         fun putPermissions(
             guid: String,
@@ -290,12 +275,12 @@ class PermissionDataService
 
         fun saveV2Permissions(permissionsRequest: PermissionsV2Request): PermissionData {
             val existingPermissionData =
-                permissionRepository.findByPathAndActor(
-                    permissionsRequest.path,
+                permissionRepository.findByPathsAndActorIgnoringCase(
+                    listOf(permissionsRequest.path),
                     permissionsRequest.actor,
                 )
 
-            if (existingPermissionData != null) {
+            if (existingPermissionData.isNotEmpty()) {
                 throw PermissionAlreadyExistsException(ErrorMessages.Permissions.ALREADY_EXISTS)
             }
 
@@ -340,5 +325,9 @@ class PermissionDataService
         fun findByPathAndActor(
             path: String,
             actor: String,
-        ): PermissionData? = permissionRepository.findByPathAndActor(path, actor)
+        ): PermissionData? =
+            pickOne(
+                permissionRepository.findByPathsAndActorIgnoringCase(listOf(path), actor),
+                path,
+            )
     }
