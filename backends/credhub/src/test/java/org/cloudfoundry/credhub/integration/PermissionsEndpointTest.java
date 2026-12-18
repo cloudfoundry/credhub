@@ -255,7 +255,7 @@ public class PermissionsEndpointTest {
 
         RequestHelper.revokePermissions(mockMvc, "/TeamA/*", ALL_PERMISSIONS_TOKEN, USER_A_ACTOR_ID);
 
-        assertThat(permissionRepository.findByLowercasePathsAndActor(asList("/teama/*"), USER_A_ACTOR_ID), empty());
+        assertThat(permissionRepository.findByPathsAndActorIgnoringCase(asList("/teama/*"), USER_A_ACTOR_ID), empty());
     }
 
     @Test
