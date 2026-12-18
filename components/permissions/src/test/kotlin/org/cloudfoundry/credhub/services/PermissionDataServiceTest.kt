@@ -36,11 +36,14 @@ import org.hamcrest.core.Is.`is`
 import org.hamcrest.core.IsEqual.equalTo
 import org.hamcrest.core.IsIterableContaining.hasItems
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.core.env.Environment
+import org.springframework.core.env.Profiles
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.junit.jupiter.SpringExtension
 import org.springframework.transaction.annotation.Transactional
@@ -61,6 +64,9 @@ class PermissionDataServiceTest {
 
     @Autowired
     private val permissionRepository: PermissionRepository? = null
+
+    @Autowired
+    private val environment: Environment? = null
 
     private var aces: List<PermissionEntry>? = null
     private var credential: Credential? = null
@@ -133,7 +139,25 @@ class PermissionDataServiceTest {
     }
 
     @Test
+    fun `permissions are found again when the database lowercases their path differently from the JVM`() {
+        // U+0130 and a word-final U+03A3 are lowercased differently by the JVM and by some database collations.
+        val folder = "/\u0130stanbul"
+        val path = "$folder/\u039F\u0394\u039F\u03A3"
+
+        subject!!.savePermissions(listOf(PermissionEntry(LUKE, path, listOf(READ))))
+        subject.savePermissions(listOf(PermissionEntry(LUKE, path, listOf(WRITE))))
+        subject.savePermissions(listOf(PermissionEntry(LEIA, "$folder/*", listOf(READ))))
+
+        assertThat(permissionRepository!!.findAll().filter { it.path == path }, hasSize(1))
+        assertThat(subject.getAllowedOperations(path, LUKE), containsInAnyOrder(READ, WRITE))
+        assertThat(subject.findByPathAndActor(path, LUKE), notNullValue())
+        assertThat(subject.hasPermission(LUKE, path, READ), `is`(true))
+        assertThat(subject.hasPermission(LEIA, path, READ), `is`(true))
+    }
+
+    @Test
     fun `case-variant rows for one actor pick the exact-case row`() {
+        assumeCaseVariantRowsCanBeStored()
         val lowercase = permissionRepository!!.save(PermissionData("/teama/*", LUKE, mutableListOf(READ)))
         val mixedCase = permissionRepository.save(PermissionData("/TeamA/*", LUKE, mutableListOf(WRITE)))
 
@@ -145,6 +169,7 @@ class PermissionDataServiceTest {
 
     @Test
     fun `case-variant rows for one actor fall back to lowest uuid`() {
+        assumeCaseVariantRowsCanBeStored()
         val rows =
             permissionRepository!!.saveAll(
                 listOf(
@@ -161,6 +186,7 @@ class PermissionDataServiceTest {
 
     @Test
     fun `deletePermissions removes and audits every case variant`() {
+        assumeCaseVariantRowsCanBeStored()
         val rows =
             permissionRepository!!.saveAll(
                 listOf(
@@ -171,7 +197,7 @@ class PermissionDataServiceTest {
 
         subject!!.deletePermissions("/TEAMA/*", LUKE)
 
-        assertThat(permissionRepository.findByLowercasePathsAndActor(listOf("/teama/*"), LUKE), hasSize(0))
+        assertThat(permissionRepository.findByPathsAndActorIgnoringCase(listOf("/teama/*"), LUKE), hasSize(0))
         assertThat(
             auditRecord!!.resourceList!!.map { it.resourceId },
             hasItems(rows[0].uuid.toString(), rows[1].uuid.toString()),
@@ -191,6 +217,7 @@ class PermissionDataServiceTest {
 
     @Test
     fun `getAllowedOperations unions operations across case-variant rows`() {
+        assumeCaseVariantRowsCanBeStored()
         permissionRepository!!.save(PermissionData("/teama/*", LUKE, mutableListOf(READ)))
         permissionRepository.save(PermissionData("/TeamA/*", LUKE, mutableListOf(WRITE)))
 
@@ -586,6 +613,14 @@ class PermissionDataServiceTest {
     @Test
     fun hasNoPermissions_whenCredentialHasNoPermissions_returnsTrue() {
         assertThat(subject!!.hasNoDefinedAccessControl(NO_ACCESS_CREDENTIAL_NAME), `is`(true))
+    }
+
+    // MySQL's unique index on (path, actor) uses a case-insensitive collation, so it rejects rows whose paths differ only in case.
+    private fun assumeCaseVariantRowsCanBeStored() {
+        assumeFalse(
+            environment!!.acceptsProfiles(Profiles.of("unit-test-mysql")),
+            "MySQL's unique index rejects paths that differ only in case",
+        )
     }
 
     private fun seedDatabase() {

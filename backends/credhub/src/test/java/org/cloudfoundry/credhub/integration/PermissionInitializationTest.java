@@ -80,7 +80,7 @@ public class PermissionInitializationTest {
   public void itAddsNewPermissions() {
     applicationEventPublisher.publishEvent(new ContextRefreshedEvent(applicationContext));
 
-    final List<PermissionData> savedPermissions = permissionRepository.findAllByLowercasePath(credentialPath.toLowerCase());
+    final List<PermissionData> savedPermissions = permissionRepository.findAllByPathIgnoringCase(credentialPath);
     assertThat(savedPermissions, hasSize(2));
     assertThat(savedPermissions.stream().map(p -> p.getActor()).collect(Collectors.toList()), containsInAnyOrder(actors.get(0), actors.get(1)));
     assertThat(savedPermissions.stream().allMatch(p -> p.hasReadPermission() && p.hasWritePermission()), is(true));
@@ -97,7 +97,7 @@ public class PermissionInitializationTest {
 
     applicationEventPublisher.publishEvent(new ContextRefreshedEvent(applicationContext));
 
-    final List<PermissionData> savedPermissions = permissionRepository.findAllByLowercasePath(credentialPath.toLowerCase());
+    final List<PermissionData> savedPermissions = permissionRepository.findAllByPathIgnoringCase(credentialPath);
     assertThat(savedPermissions, hasSize(2));
     assertThat(savedPermissions.stream().map(p -> p.getActor()).collect(Collectors.toList()), containsInAnyOrder(actors.get(0), actors.get(1)));
     assertThat(savedPermissions.stream().allMatch(p -> p.hasReadPermission() && p.hasWritePermission()), is(true));

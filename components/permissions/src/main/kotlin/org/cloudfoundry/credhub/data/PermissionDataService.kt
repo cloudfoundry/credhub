@@ -17,6 +17,7 @@ import org.cloudfoundry.credhub.requests.PermissionsV2Request
 import org.cloudfoundry.credhub.services.CredentialDataService
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 @Component
@@ -56,7 +57,7 @@ class PermissionDataService
             for (permission in permissions!!) {
                 val path = permission.path
                 val existingPermissions =
-                    permissionRepository.findByLowercasePathsAndActor(listOf(path!!.lowercase()), permission.actor!!)
+                    permissionRepository.findByPathsAndActorIgnoringCase(listOf(path!!), permission.actor!!)
                 result.add(
                     upsertPermissions(
                         path,
@@ -75,7 +76,7 @@ class PermissionDataService
             actor: String,
         ): List<PermissionOperation> {
             val operations = Lists.newArrayList<PermissionOperation>()
-            val permissionData = permissionRepository.findByLowercasePathsAndActor(listOf(name.lowercase()), actor)
+            val permissionData = permissionRepository.findByPathsAndActorIgnoringCase(listOf(name), actor)
 
             if (permissionData.any { it.hasReadPermission() }) operations.add(PermissionOperation.READ)
             if (permissionData.any { it.hasWritePermission() }) operations.add(PermissionOperation.WRITE)
@@ -86,11 +87,12 @@ class PermissionDataService
             return operations
         }
 
+        @Transactional
         fun deletePermissions(
             name: String,
             actor: String,
         ): Boolean {
-            val rows = permissionRepository.findByLowercasePathsAndActor(listOf(name.lowercase()), actor)
+            val rows = permissionRepository.findByPathsAndActorIgnoringCase(listOf(name), actor)
             auditRecord.addAllResources(Lists.newArrayList<AuditablePermissionData>(rows))
             permissionRepository.deleteAll(rows)
             return rows.isNotEmpty()
@@ -108,7 +110,7 @@ class PermissionDataService
 
         fun hasNoDefinedAccessControl(name: String): Boolean {
             credentialDataService.find(name) ?: return false
-            return permissionRepository.findAllByLowercasePath(name.lowercase()).isEmpty()
+            return permissionRepository.findAllByPathIgnoringCase(name).isEmpty()
         }
 
         fun hasPermission(
@@ -116,7 +118,7 @@ class PermissionDataService
             path: String,
             requiredPermission: PermissionOperation,
         ): Boolean {
-            val rows = permissionRepository.findByLowercasePathsAndActor(findAllPaths(path.lowercase()), user)
+            val rows = permissionRepository.findByPathsAndActorIgnoringCase(findAllPaths(path), user)
             return rows.any { it.hasPermission(requiredPermission) }
         }
 
@@ -166,7 +168,7 @@ class PermissionDataService
         }
 
         private fun createViewsFromPermissionsFor(credential: Credential): MutableList<PermissionEntry> {
-            val data = permissionRepository.findAllByLowercasePath(credential.name!!.lowercase())
+            val data = permissionRepository.findAllByPathIgnoringCase(credential.name!!)
             auditRecord.addAllResources(Lists.newArrayList<AuditablePermissionData>(data))
 
             return data
@@ -184,7 +186,7 @@ class PermissionDataService
         fun permissionExists(
             user: String,
             path: String,
-        ): Boolean = permissionRepository.findByLowercasePathsAndActor(listOf(path.lowercase()), user).isNotEmpty()
+        ): Boolean = permissionRepository.findByPathsAndActorIgnoringCase(listOf(path), user).isNotEmpty()
 
         fun putPermissions(
             guid: String,
@@ -272,8 +274,8 @@ class PermissionDataService
 
         fun saveV2Permissions(permissionsRequest: PermissionsV2Request): PermissionData {
             val existingPermissionData =
-                permissionRepository.findByLowercasePathsAndActor(
-                    listOf(permissionsRequest.path.lowercase()),
+                permissionRepository.findByPathsAndActorIgnoringCase(
+                    listOf(permissionsRequest.path),
                     permissionsRequest.actor,
                 )
 
@@ -324,7 +326,7 @@ class PermissionDataService
             actor: String,
         ): PermissionData? =
             pickOne(
-                permissionRepository.findByLowercasePathsAndActor(listOf(path.lowercase()), actor),
+                permissionRepository.findByPathsAndActorIgnoringCase(listOf(path), actor),
                 path,
             )
     }

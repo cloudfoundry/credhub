@@ -7,15 +7,11 @@ import org.springframework.data.jpa.repository.Query
 import java.util.UUID
 
 @Profile("!stub-repositories")
-interface PermissionRepository : JpaRepository<PermissionData, UUID> {
-    @Query(value = "select * from permission where lower(path) IN ?1 AND actor = ?2", nativeQuery = true)
-    fun findByLowercasePathsAndActor(
-        lowercasePaths: List<String>,
-        actor: String,
-    ): List<PermissionData>
-
-    @Query(value = "select * from permission where lower(path) = ?1", nativeQuery = true)
-    fun findAllByLowercasePath(lowercasePath: String): List<PermissionData>
+interface PermissionRepository :
+    JpaRepository<PermissionData, UUID>,
+    PermissionRepositoryCustom {
+    @Query(value = "select * from permission where lower(path) = lower(?1)", nativeQuery = true)
+    fun findAllByPathIgnoringCase(path: String): List<PermissionData>
 
     fun findByUuid(uuid: UUID): PermissionData?
 
