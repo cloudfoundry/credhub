@@ -98,11 +98,12 @@ class PermissionDataService
             return rows.isNotEmpty()
         }
 
+        // The database lowercases the paths, so that listings and hasPermission apply the same case-mapping rules.
         fun findAllPathsByActor(actor: String): Set<String> {
             val result = HashSet<String>()
 
-            permissionRepository.findAllPathsForActorWithReadPermission(actor).forEach { i ->
-                result.add(i.lowercase())
+            permissionRepository.findAllLowercasePathsForActorWithReadPermission(actor).forEach { i ->
+                result.add(i)
             }
 
             return result

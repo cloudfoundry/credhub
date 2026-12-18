@@ -156,6 +156,30 @@ class PermissionDataServiceTest {
     }
 
     @Test
+    fun `findAllPathsByActor returns the lowercased paths the actor can read`() {
+        subject!!.savePermissions(listOf(PermissionEntry(LUKE, "/Mixed/Case/*", listOf(READ))))
+        subject.savePermissions(listOf(PermissionEntry(LUKE, "/Write/Only", listOf(WRITE))))
+
+        val listedPaths = subject.findAllPathsByActor(LUKE)
+
+        assertThat(listedPaths.contains("/mixed/case/*"), `is`(true))
+        assertThat(listedPaths.contains("/write/only"), `is`(false))
+    }
+
+    @Test
+    fun `findAllPathsByActor lowercases paths the way permission checks do`() {
+        // U+0130 becomes an ASCII i in some database collations but not in the JVM.
+        // U+212A (Kelvin sign) becomes an ASCII k in the JVM but not in every database collation.
+        subject!!.savePermissions(listOf(PermissionEntry(LUKE, "/\u0130stanbul/*", listOf(READ))))
+        subject.savePermissions(listOf(PermissionEntry(LUKE, "/\u212Aelvin/*", listOf(READ))))
+
+        val listedPaths = subject.findAllPathsByActor(LUKE)
+
+        assertThat(listedPaths.contains("/istanbul/*"), equalTo(subject.hasPermission(LUKE, "/istanbul/key", READ)))
+        assertThat(listedPaths.contains("/kelvin/*"), equalTo(subject.hasPermission(LUKE, "/kelvin/key", READ)))
+    }
+
+    @Test
     fun `case-variant rows for one actor pick the exact-case row`() {
         assumeCaseVariantRowsCanBeStored()
         val lowercase = permissionRepository!!.save(PermissionData("/teama/*", LUKE, mutableListOf(READ)))
