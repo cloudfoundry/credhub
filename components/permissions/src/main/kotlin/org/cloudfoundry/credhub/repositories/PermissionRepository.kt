@@ -15,6 +15,6 @@ interface PermissionRepository :
 
     fun findByUuid(uuid: UUID): PermissionData?
 
-    @Query(value = "select path from permission where read_permission = TRUE and actor = ?1", nativeQuery = true)
-    fun findAllPathsForActorWithReadPermission(actor: String): List<String>
+    @Query(value = "select lower(path) from permission where read_permission = TRUE and actor = ?1", nativeQuery = true)
+    fun findAllLowercasePathsForActorWithReadPermission(actor: String): List<String>
 }
